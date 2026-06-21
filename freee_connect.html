@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; font-size: 13px; margin: 0; padding: 12px; color: #333; }
+    h3 { font-size: 13px; margin: 0 0 10px; color: #1a73e8; border-bottom: 2px solid #1a73e8; padding-bottom: 5px; }
+    .status-badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; margin-bottom: 14px; }
+    .badge-ok  { background: #e6f4ea; color: #137333; }
+    .badge-ng  { background: #fce8e6; color: #c5221f; }
+    .step { background: #f8f9fa; border: 1px solid #dadce0; border-radius: 6px; padding: 10px; margin-bottom: 10px; }
+    .step-title { font-size: 11px; font-weight: bold; color: #555; margin-bottom: 6px; }
+    .btn { width: 100%; padding: 7px; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: bold; }
+    .btn-blue { background: #1a73e8; color: #fff; }
+    .btn-gray { background: #5f6368; color: #fff; margin-top: 6px; }
+    .btn-red  { background: #d93025; color: #fff; margin-top: 6px; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    input { width: 100%; padding: 5px 6px; border: 1px solid #ccc; border-radius: 3px; font-size: 12px; margin-top: 4px; }
+    .msg { margin-top: 8px; padding: 6px 8px; border-radius: 4px; font-size: 11px; display: none; }
+    .ok    { background: #e6f4ea; color: #137333; }
+    .error { background: #fce8e6; color: #c5221f; }
+  </style>
+</head>
+<body>
+
+<h3>🔐 freee 認証</h3>
+
+<div id="statusBadge" class="status-badge badge-ng">確認中...</div>
+
+<!-- STEP 1: 認証URL -->
+<div class="step">
+  <div class="step-title">① 認証URLを開く</div>
+  <button class="btn btn-blue" onclick="authorize()">認証URLを開く</button>
+</div>
+
+<!-- STEP 2: 認可コード入力 -->
+<div class="step">
+  <div class="step-title">② 認可コードを貼り付け</div>
+  <input type="text" id="authCode" placeholder="freee画面に表示されたコードを貼り付け">
+  <button class="btn btn-blue" id="btnCode" onclick="submitCode()" style="margin-top:6px">送信</button>
+  <div id="msgCode" class="msg"></div>
+</div>
+
+<!-- 確認・解除 -->
+<button class="btn btn-gray" onclick="checkStatus()">🔄 接続状態を確認</button>
+<button class="btn btn-red"  onclick="resetAuth()">🔓 認証を解除する</button>
+<div id="msgStatus" class="msg" style="margin-top:8px"></div>
+
+<script>
+  google.script.run
+    .withSuccessHandler(function(ok) { updateBadge(ok); })
+    .isAuthorized();
+
+  function updateBadge(ok) {
+    var badge = document.getElementById('statusBadge');
+    badge.textContent = ok ? '✅ 認証済み' : '❌ 未認証';
+    badge.className = 'status-badge ' + (ok ? 'badge-ok' : 'badge-ng');
+  }
+
+  function showMsg(id, text, type) {
+    var el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'msg ' + type;
+    el.style.display = 'block';
+  }
+
+  function authorize() {
+    google.script.run
+      .withSuccessHandler(function(url) { window.open(url, '_blank'); })
+      .withFailureHandler(function(e) { showMsg('msgStatus', 'エラー: ' + e.message, 'error'); })
+      .getAuthUrl();
+  }
+
+  function submitCode() {
+    var code = document.getElementById('authCode').value.trim();
+    if (!code) { showMsg('msgCode', 'コードを入力してください', 'error'); return; }
+    document.getElementById('btnCode').disabled = true;
+    document.getElementById('btnCode').textContent = '送信中...';
+    google.script.run
+      .withSuccessHandler(function(ok) {
+        document.getElementById('btnCode').disabled = false;
+        document.getElementById('btnCode').textContent = '送信';
+        if (ok) {
+          showMsg('msgCode', '✅ 認証成功！このウィンドウを閉じてください。', 'ok');
+          updateBadge(true);
+          document.getElementById('authCode').value = '';
+          google.script.run.refreshAuthStatusCell();
+        } else {
+          showMsg('msgCode', '認証に失敗しました。コードを確認してください。', 'error');
+        }
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('btnCode').disabled = false;
+        document.getElementById('btnCode').textContent = '送信';
+        showMsg('msgCode', 'エラー: ' + e.message, 'error');
+      })
+      .authorizeFreeeWithCode(code);
+  }
+
+  function checkStatus() {
+    google.script.run
+      .withSuccessHandler(function(ok) {
+        updateBadge(ok);
+        showMsg('msgStatus', ok ? '認証済みです' : '未認証です。①から認証してください', ok ? 'ok' : 'error');
+      })
+      .isAuthorized();
+  }
+
+  function resetAuth() {
+    if (!confirm('認証情報をリセットしますか？')) return;
+    google.script.run
+      .withSuccessHandler(function() {
+        updateBadge(false);
+        showMsg('msgStatus', '認証情報をリセットしました', 'ok');
+        google.script.run.refreshAuthStatusCell();
+      })
+      .resetAuthSilent();
+  }
+</script>
+</body>
+</html>
